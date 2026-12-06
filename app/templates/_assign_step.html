@@ -1,0 +1,10 @@
+<div class="notice">
+  <p><strong>One step in UniFi Access (the API can't do it):</strong> make
+    {% if sched_name %}<strong>{{ sched_name }}</strong>{% else %}the schedule you choose{% endif %}
+    the door's <strong>Unlock Schedule</strong>. In the UniFi Access app, open the door (Doors, or Devices &gt; the
+    door's hub/reader) &gt; <em>Settings</em> &gt; <em>Unlock Schedule</em> and select it. Menu names vary a little
+    between UniFi Access versions. Until you do, the schedule this app writes doesn't affect the door.</p>
+  <p class="small">Don't pick a schedule that another program (for example an older door-schedule-sync) also
+    writes: the two would overwrite each other. Badge access is not affected either way: this app refuses any schedule
+    an access policy uses.</p>
+</div>

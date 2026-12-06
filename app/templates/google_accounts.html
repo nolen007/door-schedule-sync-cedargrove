@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Google service accounts - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    {% if wizard %}<h1>Setup</h1>{% else %}<h1>Google service accounts</h1>{% endif %}
+    <p class="lede">Keys that let the app read Google Calendar, including Workspace resource calendars for doors.</p>
+  </div>
+</header>
+{% if wizard %}{% include "_steps.html" %}{% endif %}
+{% include "_wizard_back.html" %}
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<section class="section">
+  <h2>{% if wizard %}Google Calendar (service account){% else %}Keys{% endif %}</h2>
+  <p>Upload the service account's <strong>JSON key</strong> once. It is stored encrypted and never shown
+    again, and one key can drive any number of calendars, for example one resource calendar per door.</p>
+  {% if accounts %}
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Name</th><th>Service account</th><th>Acts as</th><th>Calendars</th></tr></thead>
+    <tbody>
+      {% for a in accounts %}
+      <tr>
+        <td data-label="Name"><a href="{{ base }}/{{ a.id }}"><strong>{{ a.name }}</strong></a></td>
+        <td data-label="Service account">{{ a.client_email }}</td>
+        <td data-label="Acts as">{{ a.impersonate_user or '-' }}</td>
+        <td data-label="Calendars" class="num">{{ used[a.id] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No keys yet. Add one below.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Add a key</h2>
+  <form method="post" action="{{ base }}/new" enctype="multipart/form-data" class="stacked-form wide">
+    {{ csrf_input(request) }}
+    <label>Name (optional)
+      <input type="text" name="name" value="{{ values.get('name', '') }}" placeholder="Church Google Workspace" />
+    </label>
+    <label>Service account key file (.json)
+      <input type="file" name="key_file" accept=".json,application/json" />
+    </label>
+    <details><summary>Or paste the key's contents instead</summary>
+      <label>Key contents
+        <textarea name="key_text" rows="5" autocomplete="off" placeholder='{"type": "service_account", ...}'></textarea>
+      </label>
+    </details>
+    <label>Act as admin user (domain-wide delegation)
+      <input type="email" name="impersonate_user" value="{{ values.get('impersonate_user', '') }}" placeholder="admin@yourchurch.org" />
+      <span class="hint">Needed for Workspace resource (door) calendars. Leave blank to read calendars that are shared with the service account.</span>
+    </label>
+    <button type="submit">Upload key</button>
+  </form>
+  {% include "_google_help.html" %}
+  <p class="muted">Got the service account JSON from Google Cloud: IAM &amp; Admin &rsaquo; Service Accounts &rsaquo; the account &rsaquo;
+    Keys &rsaquo; Add key &rsaquo; Create new key &rsaquo; JSON. If you already run the original Door Schedule Sync, reuse its key file.</p>
+</section>
+{% endblock %}

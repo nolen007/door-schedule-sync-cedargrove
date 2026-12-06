@@ -1,0 +1,11 @@
+{# needs: door, choices (list of ScheduleChoice), new_value, field (form field name), selected. Optional: compact (hide the visible label when a table header already names the column) #}
+{% if not field %}{% set field = "schedule_id" %}{% endif %}
+<label>{% if compact %}<span class="visually-hidden">Unlock schedule{% if door_label %} for {{ door_label }}{% endif %}</span>{% else %}Unlock schedule{% endif %}
+  <select name="{{ field }}">
+    {% if allow_none %}<option value="">Don't manage</option>{% endif %}
+    <option value="new" {% if selected == "new" %}selected{% endif %}>Create a new empty schedule "{{ new_name }}"</option>
+    {% for c in choices %}
+    <option value="{{ c.id }}" {% if c.problem %}disabled{% endif %} {% if selected == c.id %}selected{% endif %}>{{ c.name }}{% if c.problem %} - not available: {{ c.problem }}{% endif %}</option>
+    {% endfor %}
+  </select>
+</label>

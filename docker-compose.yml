@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    image: door-schedule-sync:latest
+    restart: unless-stopped
+    ports:
+      # Default: only reachable from this machine (put an HTTPS reverse
+      # proxy in front, see README "HTTPS"). The app itself speaks plain
+      # HTTP, so passwords, the UniFi token and session cookies would cross
+      # the network unencrypted if you publish it directly.
+      - "127.0.0.1:8080:8080"
+      # To reach it directly from your LAN instead (plain HTTP -- only on a
+      # network you trust), replace the line above with:
+      # - "8080:8080"
+    volumes:
+      # Database and generated keys (secret_key, fernet.key). Back this up,
+      # and treat the backup as a secret: it can decrypt the stored tokens.
+      - ./data:/data
+    # environment:
+    #   TZ: America/New_York          # lets the setup wizard pre-select your time zone
+    #   COOKIE_SECURE: "1"            # set when users reach the app over HTTPS
+    #   UNLOCK_LOOKAHEAD_HOURS: "24"  # how far ahead events are written to a door's unlock schedule (0-168)
+    #   CALENDAR_GRACE_MINUTES: "30"  # how long a failing calendar's last events stay in the schedule
+    #   STALE_MINUTES: "10"           # /healthz turns 503 when a schedule hasn't been confirmed this long
+    #   ICS_ALLOW_LAN_HTTP: "1"       # allow http:// calendar feeds on private addresses
+    #   ALLOW_PLAIN_HTTP: "1"         # allow logins over plain HTTP (trusted networks only)
+    #   TRUSTED_PROXY: "172.18.0.1"   # IP of your reverse proxy, if any

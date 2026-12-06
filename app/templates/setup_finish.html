@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Setup - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Setup</h1>
+    <p class="lede">Review what the app will manage, then finish.</p>
+  </div>
+</header>
+{% set step = 6 %}{% include "_steps.html" %}
+<section class="section">
+  <h2>Ready</h2>
+  {% if managed %}
+  <p>Managed doors:</p>
+  <ul class="plain-list">{% for d in managed %}<li><strong>{{ d.display_name }}</strong> &rarr; unlock schedule <strong>{{ d.unlock_schedule_name }}</strong></li>{% endfor %}</ul>
+  {% set sched_name = None %}{% include "_assign_step.html" %}
+  {% else %}
+  <p class="muted">No doors are managed yet. You can choose them on the Doors page.</p>
+  {% endif %}
+
+  {% for c in checks %}
+    {% if c.ok %}
+      <p class="ok">Calendar "{{ c.name }}": found {{ c.count }} event(s) in the next 7 days.</p>
+      {% if c.events %}
+      <ul class="event-list">
+        {% for e in c.events %}<li>{{ e.start.strftime('%a %d %b %H:%M') }}{% if not e.all_day %}-{{ e.end.strftime('%H:%M') }}{% else %} (all day){% endif %} &middot; {{ e.title or '(no title)' }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    {% else %}
+      <p class="error">Calendar "{{ c.name }}" could not be read: {{ c.error }}</p>
+    {% endif %}
+  {% endfor %}
+</section>
+<section class="section">
+  <p><strong>What happens next:</strong> the app writes each managed door's unlock schedule in UniFi Access
+    (baseline hours, plus calendar events and ad-hoc windows shortly before they start) and removes one-off times as
+    soon as they end; UniFi Access unlocks and locks the door from that schedule. Make sure each schedule is set as
+    its door's Unlock Schedule in UniFi Access. Badges work at all times; nothing about who can badge in is
+    changed. Set each door's baseline hours on its page, or add ad-hoc windows, if you want unlocks without a calendar.</p>
+  <form method="post" action="/setup/finish">
+    {{ csrf_input(request) }}
+    <button type="submit">Finish setup</button>
+  </form>
+  {% set back_href, back_label = "/setup/calendar", "add a calendar" %}
+  {% include "_wizard_back.html" %}
+</section>
+{% endblock %}

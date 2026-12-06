@@ -1,0 +1,7 @@
+# Reviewed false positives (a log-message format string and a fake test key)
+app/cf_access.py:generic-api-key:101
+tests/test_internal_api.py:generic-api-key:15
+# Fake PEM placeholders used as test inputs
+tests/test_google_sa.py:private-key:16
+tests/test_google_sa.py:private-key:146
+tests/test_google_sa.py:private-key:148

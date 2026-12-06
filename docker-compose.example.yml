@@ -1,0 +1,26 @@
+# Example docker-compose.yml with the common settings filled in.
+# Copy to docker-compose.yml and adjust. See README "Environment settings".
+services:
+  app:
+    build: .
+    image: door-schedule-sync:latest
+    restart: unless-stopped
+    ports:
+      # Reachable from this machine only; put an HTTPS reverse proxy in front.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Database and generated keys. Back up, and treat the backup as a secret.
+      - ./data:/data
+    # Optional secrets (for example INTERNAL_API_KEY) belong in an untracked
+    # env file rather than in this file:
+    # env_file:
+    #   - ./app.env
+    environment:
+      TZ: America/New_York
+      COOKIE_SECURE: "1"             # users reach the app over HTTPS
+      TRUSTED_PROXY: "172.18.0.1"    # IP of your reverse proxy
+      UNLOCK_LOOKAHEAD_HOURS: "24"   # how far ahead events are written (0-168)
+      # Optional: accept Cloudflare Access's signed login instead of a password.
+      # CF_ACCESS_TEAM_DOMAIN: myteam.cloudflareaccess.com
+      # CF_ACCESS_AUD: <your Access application AUD tag>
+      # CF_ACCESS_ALLOWED_EMAIL_DOMAINS: example.org

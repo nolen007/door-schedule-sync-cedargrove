@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Doors - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Doors</h1>
+    <p class="lede">Reads the door list from UniFi Access. Doors are matched by their UniFi ID, so renaming a door in UniFi is safe.</p>
+  </div>
+  <form method="post" action="/doors/discover">
+    {{ csrf_input(request) }}
+    <button type="submit">Discover from UniFi</button>
+  </form>
+</header>
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<section class="section">
+  {% if doors %}
+  <div class="table-wrap">
+  <table class="stack">
+    <thead>
+      <tr><th>Door</th><th>ID</th><th>State</th><th>Calendars</th><th>Last check</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr>
+    </thead>
+    <tbody>
+      {% for d in doors %}
+      <tr>
+        <td data-label="Door">
+          <div>
+            <a href="/doors/{{ d.id }}"><strong>{{ d.display_name }}</strong></a>
+            {% if d.alias %}<div class="muted small cell-sub">UniFi: {{ d.unifi_name }}</div>{% endif %}
+            {% if not d.present_in_unifi %}<div class="cell-sub"><span class="badge badge-error">Not in UniFi any more</span></div>{% endif %}
+            {% if d.attention %}<div class="cell-sub"><span class="badge badge-error">Needs attention</span></div>{% endif %}
+          </div>
+        </td>
+        <td data-label="ID" class="small">
+          door <code title="{{ d.unifi_door_id }}">{{ d.unifi_door_id|short_id }}</code>
+        </td>
+        <td data-label="State">{% if d.managed %}<span class="badge badge-ok">Managed</span><div class="small muted cell-sub">{{ d.unlock_schedule_name }}</div>{% else %}<span class="badge badge-unknown">Not managed</span>{% endif %}</td>
+        <td data-label="Calendars" class="small">
+          {% for link in d.calendar_links %}
+            <a href="/calendars/{{ link.calendar_id }}">{{ link.calendar.name }}</a>{% if link.filter_text %} <span class="muted">("{{ link.filter_text }}")</span>{% endif %}{% if not loop.last %}<br>{% endif %}
+          {% else %}<span class="muted">none</span>{% endfor %}
+        </td>
+        <td data-label="Last check" class="small">
+          {% if d.last_sync_ok is none %}<span class="muted">-</span>
+          {% elif d.last_sync_ok %}<span class="badge badge-ok">OK</span> <span class="tnum nowrap">{{ local_time(d.last_sync_at, settings.timezone, '%d %b %H:%M') }}</span>
+          {% else %}<span class="badge badge-error" title="{{ d.last_sync_message }}">Failed</span> <span class="tnum nowrap">{{ local_time(d.last_sync_at, settings.timezone, '%d %b %H:%M') }}</span>{% endif %}
+        </td>
+        <td class="row-actions actions">
+          <a href="/doors/{{ d.id }}#baseline">Hours</a>
+          <a href="/doors/{{ d.id }}/preview">Preview</a>
+          <a href="/doors/{{ d.id }}#calendars">Calendars</a>
+          {% if d.managed %}
+          <form method="post" action="/doors/{{ d.id }}/unmanage" data-confirm="Stop managing this door? Its unlock schedule gets back the hours it had before.">
+            {{ csrf_input(request) }}<button type="submit" class="danger">Unmanage</button>
+          </form>
+          {% elif d.present_in_unifi %}
+          <a href="/doors/{{ d.id }}/manage">Manage</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No doors yet. Use "Discover from UniFi".</p>
+  {% endif %}
+</section>
+{% endblock %}

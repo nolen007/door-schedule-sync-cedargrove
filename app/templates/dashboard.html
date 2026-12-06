@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="lede">What each door is doing now, and when it unlocks next.</p>
+  </div>
+  <form method="post" action="/sync-now">
+    {{ csrf_input(request) }}
+    <button type="submit">Read calendars and check doors now</button>
+  </form>
+</header>
+{% if welcome %}<p class="ok">Setup finished. The first check is running in the background; refresh in a moment.</p>{% endif %}
+{% if synced %}<p class="ok">Calendars read and doors checked.</p>{% endif %}
+
+<section class="section">
+  <h2>Doors</h2>
+  {% if live_error %}<p class="muted">Live lock state unavailable: {{ live_error }}</p>{% endif %}
+  {% if statuses %}
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Door</th><th>Lock</th><th>Next unlock window</th><th>Last check</th></tr></thead>
+    <tbody>
+      {% for s in statuses %}
+      <tr>
+        <td data-label="Door"><div><a href="/doors/{{ s.door.id }}">{{ s.door.display_name }}</a>
+          {% if s.door.attention %}<div class="cell-sub"><span class="badge badge-error">Needs attention</span></div>{% endif %}</div></td>
+        <td data-label="Lock">
+          {% if s.lock_status == "unlock" %}<span class="badge badge-ok">Unlocked</span>
+          {% elif s.lock_status == "lock" %}<span class="badge badge-neutral">Locked</span>
+          {% else %}<span class="badge badge-unknown">Unknown</span>{% endif %}
+        </td>
+        <td data-label="Next unlock">
+          {% if not s.next_window %}<span class="muted">Nothing in the next 7 days</span>
+          {% elif s.next_window.active %}<span class="ok">Unlock window now</span> &middot; until {{ s.next_window.end_label }}
+          {% else %}{{ s.next_window.day_label }} &middot; {{ s.next_window.start_label }}-{{ s.next_window.end_label }}{% endif %}
+        </td>
+        <td data-label="Last check">
+          {% if s.door.last_sync_ok is none %}<span class="muted">Not yet</span>
+          {% elif s.door.last_sync_ok %}<span class="badge badge-ok">OK</span> <span class="muted small">{{ local_time(s.door.last_sync_at, settings.timezone, '%H:%M') }}</span>
+          {% else %}<span class="badge badge-error" title="{{ s.door.last_sync_message }}">Failed</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No managed doors yet.{% if unmanaged %} {{ unmanaged }} door(s) found in UniFi are waiting on the <a href="/doors">Doors</a> page.{% else %} <a href="/doors">Discover doors</a>.{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Unlock windows today ({{ today_label }})</h2>
+  {% if today_windows %}
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Time</th><th>Doors</th></tr></thead>
+    <tbody>
+      {% for u in today_windows %}<tr><td data-label="Time" class="tnum">{{ u.start }}-{{ u.end }}</td><td data-label="Doors">{{ u.doors|join(", ") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No unlock windows today. The doors stay locked; badges work as usual.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Calendars</h2>
+  {% if sources %}
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Calendar</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for c in sources %}
+      <tr>
+        <td data-label="Calendar"><a href="/calendars/{{ c.id }}">{{ c.name }}</a></td>
+        <td data-label="Status">
+          {% if not c.enabled %}<span class="badge badge-neutral">disabled</span>
+          {% elif c.last_error %}<span class="badge badge-error">Problem</span> <span class="error">{{ c.last_error }}</span>
+          {% elif c.last_ok_at %}<span class="badge badge-ok">OK</span> <span class="muted small">{{ local_time(c.last_ok_at, settings.timezone) }}</span>
+          {% else %}<span class="badge badge-unknown">not read yet</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No calendars yet. <a href="/calendars/new">Add one</a>.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Activity log</h2>
+  {% for log in logs %}
+  <details {% if loop.first %}open{% endif %}>
+    <summary><span class="tnum">{{ local_time(log.ran_at, settings.timezone, '%Y-%m-%d %H:%M:%S') }}</span>&nbsp;&middot; {{ log.trigger }} &middot;&nbsp;
+      {% if log.success %}<span class="ok">OK</span>{% else %}<span class="error">problems</span>{% endif %}</summary>
+    <pre>{{ log.detail }}</pre>
+  </details>
+  {% else %}
+  <p class="muted">Nothing has run yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

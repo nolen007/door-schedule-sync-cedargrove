@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Settings - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Settings</h1>
+    <p class="lede">The UniFi connection, how often calendars are checked, and your sign-in.</p>
+  </div>
+</header>
+{% if saved %}<p class="ok">Saved.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<section class="section">
+  <h2>UniFi Access</h2>
+  <dl class="facts">
+    <dt>Controller</dt><dd>{{ settings.unifi_base_url or "-" }}</dd>
+    <dt>API token</dt><dd>{% if settings.unifi_api_token_enc %}saved (encrypted){% else %}<span class="badge badge-error">not set</span>{% endif %}</dd>
+    <dt>Certificate check</dt><dd>
+      {% if settings.unifi_tls_mode == "pin" %}Trusted certificate <code class="fingerprint">{{ settings.unifi_cert_sha256 }}</code>
+      {% elif settings.unifi_tls_mode == "ca" %}Verified against a pasted CA certificate
+      {% else %}Normal verification{% endif %}</dd>
+  </dl>
+  <p><a href="/settings/unifi">Change, re-test or trust a new certificate</a></p>
+</section>
+
+<section class="section">
+  <h2>Time zone and sync</h2>
+  <form method="post" action="/settings/general" class="stacked-form">
+    {{ csrf_input(request) }}
+    {% set tz = settings.timezone %}{% set interval = settings.sync_interval_minutes %}
+    {% include "_time_fields.html" %}
+    <button type="submit">Save</button>
+  </form>
+</section>
+
+<section class="section">
+  <h2>Change password</h2>
+  <p class="muted small">Signed in as <strong>{{ user.username }}</strong>. Changing the password signs out every other session.</p>
+  {% if pw_error %}<p class="error">{{ pw_error }}</p>{% endif %}
+  <form method="post" action="/settings/password" class="stacked-form">
+    {{ csrf_input(request) }}
+    <label>Current password
+      <input type="password" name="current_password" autocomplete="current-password" required />
+    </label>
+    <label>New password (at least 10 characters)
+      <input type="password" name="new_password" autocomplete="new-password" minlength="10" required />
+    </label>
+    <label>New password again
+      <input type="password" name="new_password_confirm" autocomplete="new-password" minlength="10" required />
+    </label>
+    <button type="submit" class="secondary">Change password</button>
+  </form>
+</section>
+
+<section class="section">
+  <details>
+    <summary><strong>Advanced: Google Calendar push notifications</strong></summary>
+    <p>Only for calendars added as <em>Google Calendar (service account)</em>. With a public HTTPS address
+      that reaches this app, Google notifies the app as soon as an event changes instead of waiting for the next
+      check. Leave blank to rely on checking every {{ settings.sync_interval_minutes }} minute(s).</p>
+    <p class="muted small">Only <code>/webhooks/google-calendar</code> needs to be reachable from the internet. Requests
+      must carry this install's random webhook token; everything else is rejected.</p>
+    <form method="post" action="/settings/advanced" class="stacked-form">
+      {{ csrf_input(request) }}
+      <label>Public base URL
+        <input type="text" name="public_base_url" value="{{ settings.public_base_url or '' }}" placeholder="https://doors.example.org" />
+      </label>
+      <button type="submit" class="secondary">Save</button>
+    </form>
+    <form method="post" action="/settings/webhook-token" data-confirm="Generate a new webhook token? Existing Google channels stop working until they are renewed (within 12 hours).">
+      {{ csrf_input(request) }}
+      <p><button type="submit" class="danger">Generate a new webhook token</button></p>
+    </form>
+  </details>
+</section>
+{% endblock %}

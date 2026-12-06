@@ -1,0 +1,30 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+
+# Secrets and local state: never commit
+.env
+*.env
+!.env.example
+data/
+secrets/
+*.db
+*.db-wal
+*.db-shm
+*.db.*
+*.pem
+*.key
+*.crt
+secrets/*.json
+backups/
+*.log
+
+# Local overrides and tool folders
+docker-compose.override.yml
+docker-compose.local.yml
+.agents/
+.aws/
+.codex/

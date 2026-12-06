@@ -1,0 +1,20 @@
+# Demo-only fake UniFi Access controller. Keep this stack separate from
+# the Door Schedule Sync app. It is not a real UniFi device.
+services:
+  fake-unifi:
+    build:
+      context: ../..
+      dockerfile: tools/fake_unifi/Dockerfile
+    image: fake-unifi-access:latest
+    container_name: fake-unifi-access
+    restart: unless-stopped
+    ports:
+      - "12445:12445"
+    volumes:
+      - ./data:/data
+    environment:
+      FAKE_UNIFI_TOKEN: demo-token
+      # Names and IPs written into the self-signed cert the first time
+      # the data volume is created (add this host's LAN IP if you like).
+      # Pin mode does not require these.
+      FAKE_UNIFI_SAN: localhost,127.0.0.1,fake-unifi-access

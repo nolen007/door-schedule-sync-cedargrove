@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ door.display_name }} - Door Schedule Sync{% endblock %}
+
+{% block content %}
+<p class="back-link"><a href="/doors">&larr; Doors</a></p>
+<header class="page-header">
+  <div>
+    <h1>{{ door.display_name }}</h1>
+    <p class="lede">Unlock hours, calendars and settings for this door.</p>
+  </div>
+  {% if door.managed %}
+  <form method="post" action="/doors/{{ door.id }}/sync">{{ csrf_input(request) }}<button type="submit">Check this door now</button></form>
+  {% elif door.present_in_unifi %}
+  <a class="button" href="/doors/{{ door.id }}/manage">Manage this door</a>
+  {% endif %}
+</header>
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if door.attention %}
+<div class="attention">
+  <p class="error"><strong>Needs attention:</strong> {{ door.attention }}</p>
+  <form method="post" action="/doors/{{ door.id }}/clear-attention">{{ csrf_input(request) }}<button type="submit" class="secondary">Dismiss</button></form>
+</div>
+{% endif %}
+
+<section class="section">
+  <h2>Status</h2>
+  <dl class="facts">
+    <dt>UniFi name</dt><dd>{{ door.unifi_name }}{% if not door.present_in_unifi %} <span class="error">(not in UniFi any more)</span>{% endif %}</dd>
+    <dt>UniFi door ID</dt><dd><code>{{ door.unifi_door_id }}</code></dd>
+    <dt>Managed</dt><dd>{% if door.managed %}Yes{% else %}No{% endif %}</dd>
+    <dt>Unlock schedule in UniFi</dt><dd>
+      {% if door.unlock_schedule_id %}<strong>{{ door.unlock_schedule_name }}</strong> <code class="small">{{ door.unlock_schedule_id|short_id }}</code>
+        {% if door.last_state_check_at %}<br><span class="muted small">confirmed {{ local_time(door.last_state_check_at, settings.timezone) }}</span>{% endif %}
+      {% else %}<span class="muted">none chosen</span>{% endif %}</dd>
+    <dt>Unlock times written</dt><dd class="small">
+      {% if door.last_pushed_week %}{% for day in dow_fields %}{% set slots = door.last_pushed_week.get(day, []) %}{% if slots %}{{ day|capitalize }}: {% for s in slots %}{{ s.start_time[:5] }}-{{ "24:00" if s.end_time == "23:59:59" else s.end_time[:5] }}{% if not loop.last %}, {% endif %}{% endfor %}<br>{% endif %}{% endfor %}
+      {% if not door.last_pushed_week.values()|select|list %}none (locked all week; badges work){% endif %}
+      {% else %}<span class="muted">not written yet</span>{% endif %}</dd>
+    <dt>Last check</dt><dd>
+      {% if door.last_sync_ok is none %}<span class="muted">never</span>
+      {% else %}{{ local_time(door.last_sync_at, settings.timezone) }} &middot;
+        {% if door.last_sync_ok %}<span class="ok">{{ door.last_sync_message }}</span>{% else %}<span class="error">{{ door.last_sync_message }}</span>{% endif %}
+      {% endif %}</dd>
+  </dl>
+  <p class="small muted">Badges work at all times. This app never changes access policies, users or credentials; it
+    only writes the weekly hours of this door's unlock schedule. UniFi repeats those hours every week; one-off events
+    are added shortly before (see Preview) and removed as soon as they end.</p>
+  {% if door.managed %}{% set sched_name = door.unlock_schedule_name %}{% include "_assign_step.html" %}{% endif %}
+  <p><a href="/doors/{{ door.id }}/preview">Preview unlock times</a></p>
+</section>
+
+<section class="section">
+  <h2>Name and timing</h2>
+  <form method="post" action="/doors/{{ door.id }}/settings" class="stacked-form">
+    {{ csrf_input(request) }}
+    <label>Name in this app
+      <input type="text" name="alias" value="{{ door.alias or '' }}" placeholder="{{ door.unifi_name }}" />
+    </label>
+    <div class="inline-fields">
+      <label>Unlock early (minutes before events)
+        <input type="number" name="lead_minutes" value="{{ door.lead_minutes }}" min="0" max="240" />
+      </label>
+      <label>Stay unlocked (minutes after events)
+        <input type="number" name="lag_minutes" value="{{ door.lag_minutes }}" min="0" max="240" />
+      </label>
+    </div>
+    <button type="submit" class="secondary">Save</button>
+  </form>
+</section>
+
+<section class="section" id="baseline">
+  <h2>Baseline hours</h2>
+  <p class="muted">Weekly hours when this door is unlocked, whatever the calendars say. One or more ranges per day,
+    e.g. <code>09:00-12:00, 13:00-17:00</code>. Use <code>24:00</code> for midnight. Leave blank to keep it locked that
+    day (badges still work).</p>
+  <form method="post" action="/doors/{{ door.id }}/baseline" class="stacked-form">
+    {{ csrf_input(request) }}
+    {% for day in dow_fields %}
+    <label>{{ day|capitalize }}
+      <input type="text" name="{{ day }}" value="{{ baseline_text[day] }}" placeholder="locked" />
+    </label>
+    {% endfor %}
+    <button type="submit" class="secondary">Save baseline hours</button>
+  </form>
+  <p class="small"><a href="/doors/{{ door.id }}/import-baseline">Copy baseline hours from an existing UniFi schedule</a></p>
+</section>
+
+<section class="section" id="calendars">
+  <h2>Calendar resource</h2>
+  <p class="small">Each door is unlocked by events on <strong>its own</strong> Google Workspace resource calendar
+    (staff book the door like a room). One resource per door. To assign many doors at once, use
+    <a href="{{ '/google/' ~ google_account.id ~ '/resources' if google_account else '/google' }}">Pick from Workspace resources</a>.</p>
+  {% if google_links %}
+  <ul class="plain-list">
+    {% for link in google_links %}
+    <li><a href="/calendars/{{ link.calendar_id }}">{{ link.calendar.name }}</a>
+      <span class="small muted">{{ (link.calendar.config or {}).get('calendar_id', '') }}</span>
+      {% if link.filter_text %}<span class="muted">- only events mentioning "{{ link.filter_text }}"</span>{% endif %}
+      {% if not link.calendar.enabled %}<span class="muted">(disabled)</span>{% endif %}
+      <form method="post" action="/doors/{{ door.id }}/calendar-resource/remove" class="inline-form" data-confirm="Stop using this resource for this door?">
+        {{ csrf_input(request) }}
+        <input type="hidden" name="source_id" value="{{ link.calendar_id }}" />
+        <button type="submit" class="danger">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No Google resource is mapped to this door yet.</p>
+  {% endif %}
+
+  {% if not accounts %}
+    <p>No Google key has been uploaded yet. <a href="/google">Upload a service account key</a>, then come back here to pick this door's resource.</p>
+  {% else %}
+  <form method="post" action="/doors/{{ door.id }}/calendar-resource" class="stacked-form wide">
+    {{ csrf_input(request) }}
+    {% if google_account %}<input type="hidden" name="account_id" value="{{ google_account.id }}" />{% endif %}
+    {% if resource_error %}<p class="error">{{ resource_error }}</p>
+      <p class="small">You can still type the calendar ID below, or open
+        <a href="/google/{{ google_account.id }}">the Google page</a> and use <strong>Pick from Workspace resources</strong>.</p>{% endif %}
+    {% if resources %}
+    <label>Workspace resource
+      <select name="resource_pick">
+        <option value="">(choose this door's resource)</option>
+        {% for r in resources %}
+        <option value="{{ r.email }}" data-name="{{ r.name }}" {% if r.email in current_resource_ids or (not current_resource_ids and r.email == suggested_email) %}selected{% endif %}>{{ r.name }} — {{ r.email }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <input type="hidden" name="resource_name" id="resource-name" value="" />
+    {% endif %}
+    <label>{% if resources %}Or type a calendar ID{% else %}Calendar ID{% endif %}
+      <input type="text" name="calendar_id" placeholder="c_abc123@resource.calendar.google.com" />
+      <span class="hint">A typed ID is used instead of the dropdown.</span>
+    </label>
+    <button type="submit" class="secondary">{{ 'Change resource' if google_links else 'Use this resource' }}</button>
+  </form>
+  {% endif %}
+  {% if ics_links %}
+  <h3>Other calendars</h3>
+  <ul class="plain-list">
+    {% for link in ics_links %}
+    <li><a href="/calendars/{{ link.calendar_id }}">{{ link.calendar.name }}</a>
+      {% if link.filter_text %}<span class="muted">- only events mentioning "{{ link.filter_text }}"</span>{% endif %}
+      {% if not link.calendar.enabled %}<span class="muted">(disabled)</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="small muted">ICS (iCal) feeds can still be added on the <a href="/calendars">Calendars</a> page.</p>
+</section>
+
+<section class="section">
+  <h2>Stop managing or remove</h2>
+  <p class="muted">Before the app lets go, the door's unlock schedule gets back the hours it had when the app took it
+    over. If the controller can't be reached, nothing is changed and you'll see an error.</p>
+  <div class="row-actions">
+    {% if door.managed %}
+    <form method="post" action="/doors/{{ door.id }}/unmanage" data-confirm="Stop managing this door?">
+      {{ csrf_input(request) }}<button type="submit" class="danger">Stop managing</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/doors/{{ door.id }}/delete" data-confirm="Remove this door from the app?">
+      {{ csrf_input(request) }}<button type="submit" class="danger">Remove from app</button>
+    </form>
+  </div>
+  <details>
+    <summary class="small">Controller unreachable? Force it</summary>
+    <p class="small">Forcing skips UniFi. The unlock schedule keeps the hours this app last wrote, and UniFi repeats
+      them every week until you change them in UniFi Access.</p>
+    <div class="row-actions">
+      {% if door.managed %}
+      <form method="post" action="/doors/{{ door.id }}/unmanage" data-confirm="Stop managing without contacting UniFi?">
+        {{ csrf_input(request) }}<input type="hidden" name="force" value="1" /><button type="submit" class="danger">Force stop managing</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/doors/{{ door.id }}/delete" data-confirm="Remove the door without contacting UniFi?">
+        {{ csrf_input(request) }}<input type="hidden" name="force" value="1" /><button type="submit" class="danger">Force remove</button>
+      </form>
+    </div>
+  </details>
+</section>
+{% endblock %}

@@ -1,0 +1,29 @@
+<details class="help" {% if open_help %}open{% endif %}>
+  <summary><strong>How to authorize this key in Google (domain-wide delegation)</strong></summary>
+  <p>Needed for Workspace <em>resource</em> calendars (doors booked like rooms), because those can't be
+    shared with a service account. You need a Workspace <strong>super admin</strong> for step 2.</p>
+  <ol>
+    <li><p><strong>Google Cloud Console</strong> (console.cloud.google.com), in the project that owns the key: enable the
+      <strong>Google Calendar API</strong> and the <strong>Admin SDK API</strong> (the latter only for the resource
+      dropdown). Under IAM &amp; Admin &rsaquo; Service Accounts, open the account and make sure it shows a numeric
+      <strong>Client ID</strong> (turn on domain-wide delegation if it doesn't).</p></li>
+    <li><p><strong>Google Admin console</strong> (admin.google.com) &rsaquo; Security &rsaquo; Access and data control &rsaquo;
+      API controls &rsaquo; <strong>Manage domain-wide delegation</strong> &rsaquo; Add new. Paste the client ID and these
+      scopes (comma separated):</p>
+      {% if account and account.client_id %}
+      <p>Client ID: <input class="copy" readonly data-selectvalue="{{ account.client_id }}" aria-label="Client ID" /></p>
+      {% elif account %}
+      <p class="muted">This key file doesn't include a client ID. Find it in Google Cloud on the service account's page ("Unique ID").</p>
+      {% endif %}
+      <p>Scopes: <input class="copy wide" readonly data-selectvalue="{{ (scopes + directory_scopes) | join(',') }}" aria-label="Scopes" /></p>
+      <p class="muted">calendar.readonly reads events. The admin.directory scope is only for listing resources;
+      without it you can still type calendar IDs.</p></li>
+    <li><p><strong>Act as</strong> below: an admin's email in your domain. Delegation always acts as a real user, and an
+      admin can see every resource's calendar.</p></li>
+    <li><p>Click <strong>Test</strong>. It reports each step and what to fix. Changes in the Admin console can take a few
+      minutes to apply.</p></li>
+  </ol>
+  <p class="muted">Not using resources? You can instead share a normal calendar with
+    <code>{{ account.client_email if account else 'the service account email' }}</code> ("See all event details") and
+    leave <em>Act as</em> blank.</p>
+</details>

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Ad-hoc unlocks - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Ad-hoc unlocks</h1>
+    <p class="lede">One-off times to unlock a door that aren't on a calendar. The time is added to the door's unlock schedule in
+      UniFi Access (when it is within a day of starting, by default) and taken out again after the end; cancelling one
+      removes it right away. Badges work at all times either way.</p>
+  </div>
+</header>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<section class="section">
+  <h2>Unlock once</h2>
+  {% if doors %}
+  <form method="post" action="/adhoc" class="stacked-form">
+    {{ csrf_input(request) }}
+    <label>Door
+      <select name="door_id" required>
+        {% for door in doors %}<option value="{{ door.id }}">{{ door.display_name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Date
+      <input type="date" name="date" required />
+    </label>
+    <div class="inline-fields">
+      <label>From
+        <input type="time" name="start_time" required />
+      </label>
+      <label>Until
+        <input type="time" name="end_time" required />
+      </label>
+    </div>
+    <p class="hint">An end time earlier than the start means the next day. Windows can be any time in the future.</p>
+    <label>Reason
+      <input type="text" name="label" placeholder="Delivery" />
+    </label>
+    <button type="submit">Add</button>
+  </form>
+  {% else %}
+  <p class="muted">No managed doors yet.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Recent</h2>
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Door</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th>Status</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+      {% for w in windows %}
+      <tr>
+        <td data-label="Door">{{ w.door.display_name }}</td>
+        <td data-label="From" class="tnum">{{ local_time(w.start_time).strftime('%a %d %b %H:%M') }}</td>
+        <td data-label="Until" class="tnum">{{ local_time(w.end_time).strftime('%a %d %b %H:%M') }}</td>
+        <td data-label="Reason">{{ w.label or "-" }}</td>
+        <td data-label="By" class="small">{{ w.created_by or "-" }}</td>
+        <td data-label="Status">
+          {% if w.status == "applied" %}<span class="badge badge-ok">{{ w.status }}</span>
+          {% elif w.status == "pending" %}<span class="badge badge-warn">{{ w.status }}</span>
+          {% elif w.status in ("failed", "error") %}<span class="badge badge-error">{{ w.status }}</span>
+          {% else %}<span class="badge badge-neutral">{{ w.status }}</span>{% endif %}
+        </td>
+        <td class="actions">
+          {% if w.status in ("pending", "applied") %}
+          <form method="post" action="/adhoc/{{ w.id }}/cancel">
+            {{ csrf_input(request) }}<button type="submit" class="danger">Cancel</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">None yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Trust certificate - Door Schedule Sync{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>{% if wizard %}Setup{% else %}UniFi Access connection{% endif %}</h1>
+    <p class="lede">Check the controller's certificate before the API token is sent to it.</p>
+  </div>
+</header>
+{% if wizard %}{% include "_steps.html" %}{% endif %}
+<section class="section">
+  <h2>Trust this certificate?</h2>
+  <p>The server at <code>{{ url }}</code> presented the certificate below. <strong>Nothing has been sent to it
+    yet:</strong> the API token is sent only after you confirm, over a connection that accepts exactly this
+    certificate.</p>
+  {% if changed %}
+  <p class="error">This is a <strong>different</strong> certificate from the one trusted before
+    (<code>{{ previous }}</code>). Only continue if you know the controller's certificate was replaced.</p>
+  {% endif %}
+  {% if new_origin %}
+  <p class="error">This is a different controller address from the saved one (<code>{{ previous_url }}</code>).
+    Doors already recorded in this app belong to the previous controller. After you confirm, they
+    will be left unmanaged here (nothing is changed on the previous controller) and you will need to discover
+    doors on the new one.</p>
+  {% endif %}
+  <dl class="facts">
+    <dt>Controller</dt><dd>{{ url }}</dd>
+    <dt>SHA-256 fingerprint</dt><dd><code class="fingerprint">{{ cert.sha256 }}</code></dd>
+    <dt>Subject</dt><dd>{{ cert.subject }}</dd>
+    <dt>Issuer</dt><dd>{{ cert.issuer }}{% if cert.self_signed %} <span class="muted">(self-signed)</span>{% endif %}</dd>
+    <dt>Expires</dt><dd>{{ cert.not_after }}</dd>
+  </dl>
+  <p class="muted">To double-check, compare the fingerprint with the one your browser shows for
+    <code>{{ url }}</code>. From now on the app will only talk to a controller presenting exactly this
+    certificate, and will stop with an error if it ever changes. This confirmation expires in 10 minutes.</p>
+  <form method="post" action="{{ base }}/confirm" class="form-rows">
+    {{ csrf_input(request) }}
+    <input type="hidden" name="fingerprint" value="{{ cert.sha256 }}" />
+    {% if changed %}
+    <label class="checkbox-field"><input type="checkbox" name="trust_new" value="1" required />
+      Trust the new certificate (replaces the trusted one)</label>
+    {% endif %}
+    <div class="row-actions">
+      <button type="submit">Trust and test the connection</button>
+      <a href="{{ base }}">Start over</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

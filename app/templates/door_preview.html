@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Preview {{ door.display_name }} - Door Schedule Sync{% endblock %}
+{% block content %}
+<p class="back-link"><a href="/doors/{{ door.id }}">&larr; {{ door.display_name }}</a></p>
+<header class="page-header">
+  <div>
+    <h1>Preview: {{ door.display_name }}</h1>
+    <p class="lede">What this door's unlock schedule would say for the coming week.</p>
+  </div>
+</header>
+<p class="muted">When this door would be unlocked over the next 7 days, from its baseline hours, calendars and ad-hoc windows. Nothing is sent to UniFi from this page; badges work at all times regardless. Baseline hours are always in the door's unlock schedule; one-off events and ad-hoc windows are written to it only within the look-ahead (by default through the end of tomorrow) and removed as soon as they end, because UniFi repeats the schedule every week.
+  Window: {{ plan.window_start.strftime('%a %d %b') }} to {{ (plan.window_end).strftime('%a %d %b') }} ({{ settings.timezone }}).</p>
+
+{% for warning in plan.warnings %}<p class="attention">{{ warning }}</p>{% endfor %}
+
+{% if errors %}
+<div class="attention">
+  <p class="error"><strong>A calendar for this door can't be read right now.</strong> Its last known events
+    (shown above, ended ones removed) stay in the door's unlock schedule for a limited time only; after that they are
+    removed and the door stays locked at those times until the calendar works again:</p>
+  <ul>{% for e in errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<section class="section">
+  <h2>Unlock times</h2>
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Day</th><th>Date it stands for</th><th>Unlocked</th></tr></thead>
+    <tbody>
+      {% for day in dow_fields %}
+      {% set slots = plan.week[day] %}
+      <tr>
+        <td data-label="Day">{{ day|capitalize }}</td>
+        <td data-label="Date" class="muted tnum">{{ plan.day_dates[day].strftime('%d %b') }}</td>
+        <td data-label="Unlocked" class="tnum">{% if slots %}{% for s in slots %}{{ s.start_time[:5] }}-{{ "24:00" if s.end_time == "23:59:59" else s.end_time[:5] }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}<span class="muted">Locked all day</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="section">
+  <h2>Where it comes from</h2>
+  {% if plan.items %}
+  <div class="table-wrap">
+  <table class="stack">
+    <thead><tr><th>Day</th><th>Time</th><th>Source</th></tr></thead>
+    <tbody>
+      {% for i in plan.items %}
+      <tr><td data-label="Day">{{ i.day|capitalize }}{% if i.date %} <span class="muted">{{ i.date.strftime('%d %b') }}</span>{% endif %}</td>
+        <td data-label="Time" class="tnum">{{ i.start[:5] }}-{{ "24:00" if i.end == "23:59:59" else i.end[:5] }}</td><td data-label="Source">{{ i.label }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nothing: no baseline hours, events or ad-hoc windows.</p>
+  {% endif %}
+  {% if door.lead_minutes or door.lag_minutes %}
+  <p class="muted small">Calendar events are widened by {{ door.lead_minutes }} min before and {{ door.lag_minutes }} min after.</p>
+  {% endif %}
+</section>
+
+{% if plan.skipped %}
+<section class="section">
+  <h2>Ignored</h2>
+  <ul class="plain-list small">{% for s in plan.skipped %}<li>{{ s.label }} <span class="muted">- {{ s.reason }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

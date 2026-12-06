@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ source.name if source else "New calendar" }} - Door Schedule Sync{% endblock %}
+{% block content %}
+<p class="back-link"><a href="/calendars">&larr; Calendars</a></p>
+<header class="page-header">
+  <div>
+    <h1>{{ source.name if source else "New calendar" }}</h1>
+    <p class="lede">{{ provider.label }}{% if provider.advanced %} (advanced){% endif %}. {{ provider.description }}</p>
+  </div>
+</header>
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if source %}
+<section class="section">
+  <h2>Test</h2>
+  <form method="post" action="/calendars/{{ source.id }}/test">
+    {{ csrf_input(request) }}
+    <button type="submit" class="secondary">Test: show upcoming events</button>
+  </form>
+  {% if test %}
+    {% if test.ok %}
+      <p class="ok">Read {{ test.count }} event(s) in the next {{ test.days }} days.</p>
+      {% if test.events %}
+      <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>When</th><th>Title</th><th>Location</th></tr></thead>
+        <tbody>
+          {% for e in test.events %}
+          <tr><td data-label="When" class="tnum">{{ e.start.strftime('%a %d %b') }} {% if e.all_day %}<span class="muted">all day</span>{% else %}{{ e.start.strftime('%H:%M') }}-{{ e.end.strftime('%H:%M') }}{% endif %}</td>
+            <td data-label="Title">{{ e.title or '(no title)' }}</td><td data-label="Location" class="small">{{ e.location }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% endif %}
+    {% else %}
+      <p class="error">{{ test.error }}</p>
+    {% endif %}
+  {% endif %}
+  {% if source.last_error %}<p class="error small">Last sync error: {{ source.last_error }}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if type_name == "google_sa" and shared_key %}
+<section class="section">
+  <h2>Google account</h2>
+  {% if not accounts %}
+    <p>No Google key has been uploaded yet. <a class="button" href="/google">Upload a service account key</a></p>
+  {% else %}
+  <form method="get" action="{{ '/calendars/%d' % source.id if source else '/calendars/new' }}" class="stacked-form wide">
+    {% if not source %}<input type="hidden" name="type" value="google_sa" />{% endif %}
+    <label>Key
+      <select name="account">
+        {% for a in accounts %}<option value="{{ a.id }}" {% if a.id == chosen_account %}selected{% endif %}>{{ a.name }} ({{ a.client_email }}){% if a.impersonate_user %} as {{ a.impersonate_user }}{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" name="load" value="1" class="secondary">Load Workspace resources</button>
+    <p class="hint">Lists your door/room resources so you can pick one below. <a href="/google/{{ chosen_account or accounts[0].id }}">Test or change this key</a>.</p>
+  </form>
+  {% if resource_error %}<p class="error">{{ resource_error }}</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="section">
+  <h2>{% if source %}Settings{% else %}Details{% endif %}</h2>
+  <form method="post" action="{{ '/calendars/%d' % source.id if source else '/calendars/new' }}" class="stacked-form wide">
+    {{ csrf_input(request) }}
+    <input type="hidden" name="type" value="{{ type_name }}" />
+    <label>Name
+      <input type="text" name="name" value="{{ source.name if source else values.get('name', '') }}" required />
+    </label>
+    {% if type_name == "google_sa" and shared_key %}
+    <input type="hidden" name="account_id" value="{{ chosen_account or '' }}" />
+    {% if not chosen_account %}<p class="error small">Choose a key above first.</p>{% endif %}
+    {% if resources %}
+    <label>Pick from Workspace resources
+      <select name="resource_pick">
+        <option value="">(choose a resource)</option>
+        {% for r in resources %}<option value="{{ r.email }}" {% if values.get('calendar_id') == r.email %}selected{% endif %}>{{ r.name }} - {{ r.email }}</option>{% endfor %}
+      </select>
+      <span class="hint">Used when the Calendar ID box below is empty.</span>
+    </label>
+    {% endif %}
+    <label>Calendar ID
+      <input type="text" name="cfg_calendar_id" value="{{ values.get('calendar_id', '') }}" placeholder="c_abc123@resource.calendar.google.com" />
+      <span class="hint">A door's resource calendar ID (its resource email), or a calendar shared with the key's service account.</span>
+    </label>
+    {% else %}
+    {% if type_name == "google_sa" %}<p class="notice small">This calendar uses its own key (added by an earlier version). New Google calendars use a key uploaded once on the <a href="/google">Google page</a>.</p>{% endif %}
+    {% for f in provider.fields %}
+    <label>{{ f.label }}
+      {% if f.secret %}
+        <textarea name="cfg_{{ f.name }}" rows="{{ 6 if f.multiline else 1 }}" autocomplete="off"
+          placeholder="{% if f.name in has_secret %}Saved - leave blank to keep{% else %}{{ f.placeholder }}{% endif %}"></textarea>
+      {% elif f.multiline %}
+        <textarea name="cfg_{{ f.name }}" rows="6" placeholder="{{ f.placeholder }}">{{ values.get(f.name, '') }}</textarea>
+      {% else %}
+        <input type="text" name="cfg_{{ f.name }}" value="{{ values.get(f.name, '') }}" placeholder="{{ f.placeholder }}" {% if f.required %}required{% endif %} />
+      {% endif %}
+      {% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}
+    </label>
+    {% endfor %}
+    {% endif %}
+    <label class="checkbox-field"><input type="checkbox" name="enabled" {% if not source or source.enabled %}checked{% endif %} /> Enabled</label>
+
+    <fieldset class="radio-group">
+      <legend>Doors this calendar's events unlock</legend>
+      <p class="hint">Optional filter: only events whose title or location contains the text (not case-sensitive), e.g. "Gym".</p>
+      {% for d in doors %}
+      <div class="mapping-row">
+        <label class="checkbox-field"><input type="checkbox" name="door_{{ d.id }}" {% if d.id in links %}checked{% endif %} />
+          {{ d.display_name }}{% if not d.managed %} <span class="muted">(not managed)</span>{% endif %}</label>
+        <input type="text" name="filter_{{ d.id }}" value="{{ links[d.id].filter_text or '' if d.id in links else '' }}" placeholder="filter (optional)" aria-label="Filter for {{ d.display_name }}" />
+      </div>
+      {% else %}
+      <p class="muted">No doors yet. <a href="/doors">Discover doors</a> first.</p>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Save</button>
+  </form>
+</section>
+
+{% if source %}
+<section class="section">
+  <h2>Delete</h2>
+  <form method="post" action="/calendars/{{ source.id }}/delete" data-confirm="Delete this calendar? Doors it drives stop being unlocked by its events.">
+    {{ csrf_input(request) }}<button type="submit" class="danger">Delete calendar</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

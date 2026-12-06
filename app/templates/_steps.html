@@ -1,0 +1,15 @@
+{% set step_hrefs = {2: "/setup/unifi", 3: "/setup/time", 4: "/setup/doors", 5: "/setup/calendar"} %}
+{% set names = ["Admin account", "UniFi Access", "Time", "Doors", "Calendar", "Review and finish"] %}
+<nav aria-label="Setup progress">
+<ol class="steps">
+  {% for n in names %}
+  <li class="{% if loop.index == step %}current{% elif loop.index < step %}done{% endif %}"{% if loop.index == step %} aria-current="step"{% endif %}>
+    {% if loop.index < step and step_hrefs.get(loop.index) %}
+      <a href="{{ step_hrefs[loop.index] }}">{{ loop.index }}. {{ n }}</a>
+    {% else %}
+      {{ loop.index }}. {{ n }}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+</nav>
