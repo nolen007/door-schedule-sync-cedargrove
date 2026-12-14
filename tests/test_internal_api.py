@@ -6,7 +6,7 @@ import pytest
 
 from app import sync_service
 from app.db import SessionLocal
-from app.models import AdHocWindow, Door
+from app.models import AdHocWindow, CalendarSource, Door, DoorCalendar
 
 from .conftest import add_door, configure, csrf_from, login
 from .fakes import FRONT, GYM
@@ -123,9 +123,29 @@ def test_doors_lists_managed_doors_by_id(api):
     r = api.get("/internal/v1/doors", headers=AUTH)
     assert r.status_code == 200
     assert r.json() == [
-        {"id": gym, "unifi_door_id": GYM, "name": "Gym", "unifi_name": "Gym"},
-        {"id": front, "unifi_door_id": FRONT, "name": "Lobby", "unifi_name": "Front Entrance"},
+        {"id": gym, "unifi_door_id": GYM, "name": "Gym", "unifi_name": "Gym", "calendar_ids": []},
+        {"id": front, "unifi_door_id": FRONT, "name": "Lobby", "unifi_name": "Front Entrance", "calendar_ids": []},
     ]
+
+
+def test_doors_name_the_google_calendars_that_drive_them(api):
+    gym = add_door(GYM, "Gym", managed=True)
+    with SessionLocal() as db:
+        def source(name, type_, calendar_id, enabled=True):
+            row = CalendarSource(name=name, type=type_, config={"calendar_id": calendar_id}, enabled=enabled)
+            db.add(row)
+            db.flush()
+            return row.id
+        db.add_all([
+            DoorCalendar(door_id=gym, calendar_id=source("Gym door", "google_sa", " gym@resource.calendar.google.com ")),
+            # Filtered, disabled and non-Google links cannot be booked reliably.
+            DoorCalendar(door_id=gym, calendar_id=source("Main", "google_sa", "main@group.calendar.google.com"), filter_text="gym"),
+            DoorCalendar(door_id=gym, calendar_id=source("Old", "google_sa", "old@resource.calendar.google.com", enabled=False)),
+            DoorCalendar(door_id=gym, calendar_id=source("Feed", "ics", "x")),
+        ])
+        db.commit()
+    body = api.get("/internal/v1/doors", headers=AUTH).json()
+    assert body[0]["calendar_ids"] == ["gym@resource.calendar.google.com"]
 
 
 def test_door_schedule(api):
