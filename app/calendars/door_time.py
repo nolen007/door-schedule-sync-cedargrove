@@ -36,7 +36,13 @@ _CLOCK = re.compile(r"^\s*(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m?\.?)?\s*$", 
 _RANGE = re.compile(r"\s*(?:-|–|—|\bto\b)\s*", re.IGNORECASE)
 
 
+_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+# Any mention of the label at all, however it is formatted.
+_MENTION = re.compile(r"\bdoors?[\W_]*times?", re.IGNORECASE)
+
+
 def _text(description: str) -> str:
+    description = _COMMENT.sub("", description)
     return html.unescape(_TAG.sub("", _BREAK.sub("\n", description))).replace("\xa0", " ")
 
 
@@ -99,8 +105,15 @@ def door_window(description: object, day: date, tz: tzinfo) -> tuple[datetime, d
     """
     if not isinstance(description, str) or not description:
         return None
-    m = _LINE.search(_text(description))
+    text = _text(description)
+    m = _LINE.search(text)
     if not m:
+        # Fail closed: a description that mentions a door time in a way this
+        # cannot read (odd markup, invisible characters) unlocks nothing,
+        # rather than the booking's wider window.
+        flat = html.unescape(_TAG.sub(" ", _COMMENT.sub("", description)))
+        if _MENTION.search(flat):
+            raise DoorTimeError("The description mentions a door time that could not be read")
         return None
     parsed = parse_range(m.group(1))
     if parsed is None:

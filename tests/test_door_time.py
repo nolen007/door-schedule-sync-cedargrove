@@ -77,6 +77,23 @@ def test_attributed_breaks_and_entities_still_separate_lines():
         door_window('Setup<br class="x">Door time: TBD', DAY, CHI)
 
 
+@pytest.mark.parametrize("description", [
+    "Door time\u200b: 6 PM - 8 PM",
+    "Door\u200btime: 6 PM - 8 PM",
+])
+def test_an_unreadable_mention_fails_closed(description):
+    with pytest.raises(DoorTimeError):
+        door_window(description, DAY, CHI)
+
+
+def test_a_newline_inside_an_attribute_does_not_split_the_line():
+    assert door_window("<span title='First&#10;Second'>Door time: 6 PM - 8 PM</span>", DAY, CHI) == (at(18), at(20))
+
+
+def test_comments_are_ignored():
+    assert door_window("<!-- Staff's note -->Door time: 6-7 PM", DAY, CHI) == (at(18), at(19))
+
+
 def test_formatting_inside_the_line_is_read():
     assert door_window("<div>Door time: 5 PM <b>- 7 PM</b></div>", DAY, CHI) == (at(17), at(19))
 
