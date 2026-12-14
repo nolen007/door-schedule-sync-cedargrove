@@ -27,8 +27,11 @@ class DoorTimeError(ValueError):
 # <br>s or in its own <div>, its label perhaps bold. Tags become line breaks
 # or vanish before matching, so only the text a person typed is read.
 _LINE = re.compile(r"^\s*doors?[\s-]*times?\s*:\s*(.*?)\s*$", re.IGNORECASE | re.MULTILINE)
-_BREAK = re.compile(r"<br\b[^>]*>|</?(?:div|p|li|ul|ol|h[1-6]|tr|blockquote)\b[^>]*>", re.IGNORECASE)
-_TAG = re.compile(r"<[^>]+>")
+# A tag's attributes may quote a ">" ("<br title='Arrive > 5'>"), so a tag
+# runs to the first ">" outside quotes.
+_ATTRS = r"""(?:[^>"']|"[^"]*"|'[^']*')*"""
+_BREAK = re.compile(rf"<br\b{_ATTRS}>|</?(?:div|p|li|ul|ol|h[1-6]|tr|blockquote)\b{_ATTRS}>", re.IGNORECASE)
+_TAG = re.compile(rf"<{_ATTRS}>")
 _CLOCK = re.compile(r"^\s*(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m?\.?)?\s*$", re.IGNORECASE)
 _RANGE = re.compile(r"\s*(?:-|–|—|\bto\b)\s*", re.IGNORECASE)
 

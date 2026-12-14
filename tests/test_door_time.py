@@ -68,6 +68,10 @@ def test_a_skipped_spring_forward_time_is_refused():
 
 def test_attributed_breaks_and_entities_still_separate_lines():
     assert door_window('Setup<br class="x">Door time: 5-7 PM', DAY, CHI) == (at(17), at(19))
+    assert door_window('Setup<br title="Arrive > 5 PM">Door time: 6-7 PM', DAY, CHI) == (at(18), at(19))
+    assert door_window("Bring a dish.&#10;Door time: 6 PM - 8 PM", DAY, CHI) == (at(18), at(20))
+    with pytest.raises(DoorTimeError):
+        door_window("Door time: 6 PM &minus; 8 PM", DAY, CHI)
     assert door_window("<ul><li>Setup</li><li>Door time&#58; 5-7 PM</li></ul>", DAY, CHI) == (at(17), at(19))
     with pytest.raises(DoorTimeError):
         door_window('Setup<br class="x">Door time: TBD', DAY, CHI)
