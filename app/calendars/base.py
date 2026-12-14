@@ -28,6 +28,12 @@ class Event:
     start: datetime  # timezone-aware
     end: datetime  # timezone-aware
     all_day: bool = False
+    # From a "Door time" line in the description (calendars/door_time.py):
+    # the exact unlock window, used instead of start/end and lead/lag.
+    # door_end is None when only a start was written: the door then stays
+    # unlocked until the event ends.
+    door_start: datetime | None = None
+    door_end: datetime | None = None
 
 
 @dataclass(frozen=True)

@@ -248,3 +248,36 @@ def test_baseline_week_helper_merges():
                                      {"start_time": "11:00:00", "end_time": "13:00:00"}]})
     assert week["friday"] == [{"start_time": "09:00:00", "end_time": "13:00:00"}]
     assert week["monday"] == []
+
+
+def door(start, end, door_start, door_end=None, title="Booked", all_day=False):
+    return Event(id=f"{title}-{start.isoformat()}", title=title, location="", start=start, end=end,
+                 all_day=all_day, door_start=door_start, door_end=door_end)
+
+
+def test_door_time_replaces_the_event_window_without_lead_or_lag():
+    p = plan([door(at(3, 16), at(3, 21), at(3, 17, 30), at(3, 20))], lead_minutes=30, lag_minutes=30)
+    assert slots(p, "thursday") == [("17:30:00", "20:00:00")]
+    assert any(i.label.endswith("(door time)") for i in p.items)
+
+
+def test_door_time_start_only_runs_to_the_event_end():
+    p = plan([door(at(3, 16), at(3, 21), at(3, 18))])
+    assert slots(p, "thursday") == [("18:00:00", "21:00:00")]
+
+
+def test_door_time_gives_an_all_day_booking_hours():
+    p = plan([door(at(3, 0), at(4, 0), at(3, 18), at(3, 20), all_day=True)])
+    assert slots(p, "thursday") == [("18:00:00", "20:00:00")]
+    assert not p.skipped
+
+
+def test_all_day_door_time_without_an_end_is_reported():
+    p = plan([door(at(3, 0), at(4, 0), at(3, 18), all_day=True)])
+    assert all(v == [] for v in p.week.values())
+    assert p.skipped and "Door time" in p.skipped[0].reason
+
+
+def test_events_without_door_time_keep_lead_and_lag():
+    p = plan([ev(at(3, 18), at(3, 20))], lead_minutes=30, lag_minutes=15)
+    assert slots(p, "thursday") == [("17:30:00", "20:15:00")]
