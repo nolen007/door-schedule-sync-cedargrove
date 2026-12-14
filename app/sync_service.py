@@ -72,6 +72,9 @@ def _tz(settings) -> ZoneInfo:
         return ZoneInfo("UTC")
 
 
+DOOR_TIME_REACH = timedelta(days=2)
+
+
 def fetch_sources(sources: list[CalendarSource], tz: ZoneInfo, start: datetime, end: datetime,
                   padding: dict[int, tuple[int, int]]) -> tuple[dict[int, object], dict[int, datetime]]:
     """Return events or exceptions by source ID, plus successful fetch completion times."""
@@ -83,8 +86,13 @@ def fetch_sources(sources: list[CalendarSource], tz: ZoneInfo, start: datetime, 
         try:
             provider = calendars.build_provider(src, tz)
             lag, lead = padding[src.id]
-            results[src.id] = provider.list_events(start.astimezone(timezone.utc) - timedelta(minutes=lag),
-                                                   end.astimezone(timezone.utc) + timedelta(minutes=lead))
+            # A Door time line can open the door outside its booking: until
+            # 24:00 the day after the booking starts, or from midnight of the
+            # day it starts. Fetch far enough either side to see those
+            # bookings; the planner drops and clips what falls outside.
+            results[src.id] = provider.list_events(
+                start.astimezone(timezone.utc) - max(timedelta(minutes=lag), DOOR_TIME_REACH),
+                end.astimezone(timezone.utc) + max(timedelta(minutes=lead), DOOR_TIME_REACH))
             completed_at[src.id] = datetime.now(timezone.utc).replace(tzinfo=None)
         except Exception as exc:  # noqa: BLE001 - isolate every source
             log.warning("calendar %s (%s) failed: %s", src.id, src.name, exc)

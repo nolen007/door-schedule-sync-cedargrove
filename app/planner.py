@@ -319,6 +319,9 @@ def plan_door(
             seen.add(ev.id)
             if not matches_filter(ev, cal.filter_text):
                 continue
+            if ev.door_error:
+                skipped.append(Skipped("calendar", label, ev.door_error))
+                continue
             if ev.door_start is not None:
                 # A Door time line is explicit, like an ad-hoc window: no lead/lag,
                 # and it gives an all-day booking the times it otherwise lacks.

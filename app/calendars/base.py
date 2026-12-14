@@ -34,6 +34,9 @@ class Event:
     # unlocked until the event ends.
     door_start: datetime | None = None
     door_end: datetime | None = None
+    # Set when a Door time line exists but cannot be used; the event then
+    # unlocks nothing rather than its wider booking window.
+    door_error: str | None = None
 
 
 @dataclass(frozen=True)

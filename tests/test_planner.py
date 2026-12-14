@@ -278,6 +278,13 @@ def test_all_day_door_time_without_an_end_is_reported():
     assert p.skipped and "Door time" in p.skipped[0].reason
 
 
+def test_an_unusable_door_time_unlocks_nothing():
+    ev = Event("x", "Typo", "", at(3, 16), at(3, 21), door_error="Door time could not be read: 'soon'")
+    p = plan([ev], lead_minutes=30, lag_minutes=30)
+    assert not any(p.week.values())
+    assert any("could not be read" in s.reason for s in p.skipped)
+
+
 def test_events_without_door_time_keep_lead_and_lag():
     p = plan([ev(at(3, 18), at(3, 20))], lead_minutes=30, lag_minutes=15)
     assert slots(p, "thursday") == [("17:30:00", "20:15:00")]

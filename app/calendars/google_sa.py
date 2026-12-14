@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timezone
 from urllib.parse import quote
 
 from .. import http
-from .door_time import door_window
+from .door_time import DoorTimeError, door_window
 from .base import CalendarError, CalendarProvider, ConfigField, Event, fetch_time_left, within_fetch_deadline
 
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
@@ -271,7 +271,11 @@ class GoogleServiceAccountProvider(CalendarProvider):
             raise ValueError("Missing event time.")
         if end.astimezone(timezone.utc) <= start.astimezone(timezone.utc):
             raise ValueError("Event ends before or at its start.")
-        door = door_window(item.get("description"), start.astimezone(self.tz).date(), self.tz)
+        door_error = None
+        try:
+            door = door_window(item.get("description"), start.astimezone(self.tz).date(), self.tz)
+        except DoorTimeError as exc:
+            door, door_error = None, str(exc)
         return Event(
             id=item.get("id", ""),
             title=item.get("summary", "") or "",
@@ -281,6 +285,7 @@ class GoogleServiceAccountProvider(CalendarProvider):
             all_day=all_day,
             door_start=door[0] if door else None,
             door_end=door[1] if door else None,
+            door_error=door_error,
         )
 
     # --- discovery (Test button, "pick from Workspace resources") ----------

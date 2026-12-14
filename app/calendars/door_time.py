@@ -15,7 +15,13 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
+
+
+class DoorTimeError(ValueError):
+    """A Door time line is present but cannot be used. The event then gets
+    no unlock at all: falling back to the booking's wider window would open
+    the door at times staff explicitly ruled out."""
 
 # Google descriptions are HTML from its editor: the line may sit between
 # <br>s or in its own <div>, its label perhaps bold. Tags become line breaks
@@ -53,7 +59,10 @@ def parse_range(text: str) -> tuple[int, int | None] | None:
     """Minutes after midnight for a start and optional end, or None.
 
     A start without am/pm borrows the end's, unless that puts it after the
-    end ("11 - 1 PM" is 11 AM to 1 PM).
+    end ("11 - 1 PM" is 11 AM to 1 PM). A 24-hour start ("19:00") never
+    borrows. A range that starts and ends at the same time is unreadable:
+    it is a typo, not a 24-hour unlock. Kept in step with the church
+    website's parsePublicTime.
     """
     parts = _RANGE.split(text.strip())
     if len(parts) > 2:
@@ -65,16 +74,21 @@ def parse_range(text: str) -> tuple[int, int | None] | None:
     if second is None:
         return _minutes(first, first[2]), None
     end = _minutes(second, second[2])
-    start = _minutes(first, first[2] or second[2])
-    if first[2] is None and second[2] == "p" and start > end:
+    borrows = first[2] is None and 1 <= first[0] <= 12
+    start = _minutes(first, second[2] if borrows else first[2])
+    if borrows and second[2] == "p" and start > end:
         start = _minutes(first, "a")
+    if start == end:
+        return None
     return start, end
 
 
 def door_window(description: object, day: date, tz: tzinfo) -> tuple[datetime, datetime | None] | None:
-    """The Door time window on `day` in `tz`, or None when there is no
-    readable line. The end is None when only a start was written; it may be
-    on the next day when the range runs past midnight.
+    """The Door time window on `day` in `tz`, or None when there is no Door
+    time line. Raises DoorTimeError when there is one that cannot be used:
+    unreadable, or naming a time the clocks skip on a spring-forward day.
+    The end is None when only a start was written; it may be on the next day
+    when the range runs past midnight.
     """
     if not isinstance(description, str) or not description:
         return None
@@ -83,16 +97,21 @@ def door_window(description: object, day: date, tz: tzinfo) -> tuple[datetime, d
         return None
     parsed = parse_range(m.group(1))
     if parsed is None:
-        return None
+        raise DoorTimeError(f"Door time could not be read: {m.group(1)!r}")
     start_min, end_min = parsed
     midnight = datetime.combine(day, time(0))
 
     def local(minutes: int) -> datetime:
         # Wall-clock arithmetic, then the zone: on a DST change day this is
-        # the time on the clock, which is what staff wrote.
-        return (midnight + timedelta(minutes=minutes)).replace(tzinfo=tz)
+        # the time on the clock, which is what staff wrote. A time the clocks
+        # skip would otherwise land an hour off, so it is refused.
+        wall = midnight + timedelta(minutes=minutes)
+        aware = wall.replace(tzinfo=tz)
+        if aware.astimezone(timezone.utc).astimezone(tz).replace(tzinfo=None) != wall:
+            raise DoorTimeError(f"Door time {wall:%H:%M} does not exist on {wall:%Y-%m-%d} (clocks change)")
+        return aware
 
     start = local(start_min)
     if end_min is None:
         return start, None
-    return start, local(end_min + (1440 if end_min <= start_min else 0))
+    return start, local(end_min + (1440 if end_min < start_min else 0))
