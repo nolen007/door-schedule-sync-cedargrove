@@ -114,8 +114,18 @@ def _window_json(window: AdHocWindow, tz: ZoneInfo) -> dict:
 def list_doors():
     with SessionLocal() as db:
         doors = db.query(Door).filter(Door.managed.is_(True)).order_by(Door.id).all()
+        # calendar_ids: the Google calendars (usually Workspace resources) whose
+        # events drive each door, so a booking tool can tick a door by booking
+        # its resource. Only enabled Google sources with no title filter: a
+        # filtered link reacts to some events only, so booking its calendar
+        # would not reliably unlock the door.
         return JSONResponse([
-            {"id": d.id, "unifi_door_id": d.unifi_door_id, "name": d.display_name, "unifi_name": d.unifi_name}
+            {"id": d.id, "unifi_door_id": d.unifi_door_id, "name": d.display_name, "unifi_name": d.unifi_name,
+             "calendar_ids": [
+                 link.calendar.config["calendar_id"].strip() for link in d.calendar_links
+                 if link.calendar.enabled and link.calendar.type == "google_sa" and not (link.filter_text or "").strip()
+                 and isinstance((link.calendar.config or {}).get("calendar_id"), str)
+             ]}
             for d in doors
         ])
 

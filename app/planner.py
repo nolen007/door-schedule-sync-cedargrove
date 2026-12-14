@@ -319,11 +319,24 @@ def plan_door(
             seen.add(ev.id)
             if not matches_filter(ev, cal.filter_text):
                 continue
-            if ev.all_day:
+            if ev.door_error:
+                skipped.append(Skipped("calendar", label, ev.door_error))
+                continue
+            if ev.door_start is not None:
+                # A Door time line is explicit, like an ad-hoc window: no lead/lag,
+                # and it gives an all-day booking the times it otherwise lacks.
+                start = ev.door_start
+                end = ev.door_end or (None if ev.all_day else ev.end)
+                if end is None or end <= start:
+                    skipped.append(Skipped("calendar", label, "Door time has no end it can use"))
+                    continue
+                label += " (door time)"
+            elif ev.all_day:
                 skipped.append(Skipped("calendar", label, "all-day event (no times)"))
                 continue
-            # Arithmetic in UTC: aware + timedelta drops `fold` (DST fall-back).
-            start, end = _widen_in_utc(ev.start, -lead), _widen_in_utc(ev.end, lag)
+            else:
+                # Arithmetic in UTC: aware + timedelta drops `fold` (DST fall-back).
+                start, end = _widen_in_utc(ev.start, -lead), _widen_in_utc(ev.end, lag)
             if kept is not None and end > now_utc:
                 kept.append(CachedInterval(start, end, label))
             add_interval("calendar", label, start, end)
