@@ -90,9 +90,12 @@ def fetch_sources(sources: list[CalendarSource], tz: ZoneInfo, start: datetime, 
             # 24:00 the day after the booking starts, or from midnight of the
             # day it starts. Fetch far enough either side to see those
             # bookings; the planner drops and clips what falls outside.
+            # Only Google calendars read Door time, so only they reach further;
+            # an ICS feed's expansion limit is sized for the plain window.
+            reach = DOOR_TIME_REACH if getattr(src, "type", None) == "google_sa" else timedelta(0)
             results[src.id] = provider.list_events(
-                start.astimezone(timezone.utc) - max(timedelta(minutes=lag), DOOR_TIME_REACH),
-                end.astimezone(timezone.utc) + max(timedelta(minutes=lead), DOOR_TIME_REACH))
+                start.astimezone(timezone.utc) - max(timedelta(minutes=lag), reach),
+                end.astimezone(timezone.utc) + max(timedelta(minutes=lead), reach))
             completed_at[src.id] = datetime.now(timezone.utc).replace(tzinfo=None)
         except Exception as exc:  # noqa: BLE001 - isolate every source
             log.warning("calendar %s (%s) failed: %s", src.id, src.name, exc)

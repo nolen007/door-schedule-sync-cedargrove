@@ -27,7 +27,7 @@ class DoorTimeError(ValueError):
 # <br>s or in its own <div>, its label perhaps bold. Tags become line breaks
 # or vanish before matching, so only the text a person typed is read.
 _LINE = re.compile(r"^\s*doors?[\s-]*times?\s*:\s*(.*?)\s*$", re.IGNORECASE | re.MULTILINE)
-_BREAK = re.compile(r"<br\s*/?>|</?(?:div|p)\b[^>]*>", re.IGNORECASE)
+_BREAK = re.compile(r"<br\b[^>]*>|</?(?:div|p|li|ul|ol|h[1-6]|tr|blockquote)\b[^>]*>", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]+>")
 _CLOCK = re.compile(r"^\s*(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m?\.?)?\s*$", re.IGNORECASE)
 _RANGE = re.compile(r"\s*(?:-|–|—|\bto\b)\s*", re.IGNORECASE)
@@ -37,7 +37,10 @@ def _text(description: str) -> str:
     return html.unescape(_TAG.sub("", _BREAK.sub("\n", description))).replace("\xa0", " ")
 
 
-def _clock(text: str) -> tuple[int, int, str | None] | None:
+def _clock(text: str) -> tuple[int, int, str | None, bool] | None:
+    """(hour, minute, am/pm or None, written as 24-hour). "07:00", "0:30"
+    and "19:00" are 24-hour clock readings; "7" and "7:00" may borrow the
+    other end's am/pm."""
     m = _CLOCK.match(text)
     if not m:
         return None
@@ -45,11 +48,12 @@ def _clock(text: str) -> tuple[int, int, str | None] | None:
     meridiem = m.group(3).lower() if m.group(3) else None
     if minute > 59 or hour > 23 or (meridiem and not 1 <= hour <= 12):
         return None
-    return hour, minute, meridiem
+    twenty_four = meridiem is None and (m.group(1).startswith("0") or not 1 <= hour <= 12)
+    return hour, minute, meridiem, twenty_four
 
 
-def _minutes(clock: tuple[int, int, str | None], meridiem: str | None) -> int:
-    hour, minute, _ = clock
+def _minutes(clock: tuple[int, int, str | None, bool], meridiem: str | None) -> int:
+    hour, minute = clock[0], clock[1]
     if meridiem:
         hour = hour % 12 + (12 if meridiem == "p" else 0)
     return hour * 60 + minute
@@ -74,7 +78,7 @@ def parse_range(text: str) -> tuple[int, int | None] | None:
     if second is None:
         return _minutes(first, first[2]), None
     end = _minutes(second, second[2])
-    borrows = first[2] is None and 1 <= first[0] <= 12
+    borrows = first[2] is None and not first[3]
     start = _minutes(first, second[2] if borrows else first[2])
     if borrows and second[2] == "p" and start > end:
         start = _minutes(first, "a")

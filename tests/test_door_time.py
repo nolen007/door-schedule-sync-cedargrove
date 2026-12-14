@@ -28,6 +28,9 @@ def at(h, m=0, day=6, month=2):
     ("after lunch", None),
     ("13 PM", None),
     ("19:00 - 9 PM", (19 * 60, 21 * 60)),
+    ("07:00 - 9 PM", (7 * 60, 21 * 60)),
+    ("7:00 - 9 PM", (19 * 60, 21 * 60)),
+    ("6 PM -", None),
     ("6 PM - 6 PM", None),
 ])
 def test_parse_range(text, expected):
@@ -61,6 +64,13 @@ def test_a_skipped_spring_forward_time_is_refused():
         door_window("Door time: 1:30 AM - 2:30 AM", date(2027, 3, 14), CHI)
     assert door_window("Door time: 1 AM - 3:30 AM", date(2027, 3, 14), CHI) == (
         datetime(2027, 3, 14, 1, tzinfo=CHI), datetime(2027, 3, 14, 3, 30, tzinfo=CHI))
+
+
+def test_attributed_breaks_and_entities_still_separate_lines():
+    assert door_window('Setup<br class="x">Door time: 5-7 PM', DAY, CHI) == (at(17), at(19))
+    assert door_window("<ul><li>Setup</li><li>Door time&#58; 5-7 PM</li></ul>", DAY, CHI) == (at(17), at(19))
+    with pytest.raises(DoorTimeError):
+        door_window('Setup<br class="x">Door time: TBD', DAY, CHI)
 
 
 def test_formatting_inside_the_line_is_read():
@@ -102,7 +112,7 @@ def test_sync_fetches_far_enough_back_for_an_overnight_door_time(monkeypatch):
             return []
 
     monkeypatch.setattr(calendars, "build_provider", lambda src, tz: Provider())
-    src = type("Src", (), {"id": 1, "name": "Room"})()
+    src = type("Src", (), {"id": 1, "name": "Room", "type": "google_sa"})()
     start = datetime(2027, 2, 7, 0, tzinfo=CHI)
     sync_service.fetch_sources([src], CHI, start, start, {1: (0, 0)})
     # A booking that ended at 9 PM yesterday can still hold the door until 1 AM today.
